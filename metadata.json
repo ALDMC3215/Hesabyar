@@ -1,0 +1,6 @@
+{
+  "name": "حسابیار",
+  "description": "مدیریت ساده، روشن و خلوت دخل و خرج شخصی به تومان با تقویم شمسی، ماشین‌حساب داخلی، اسکن پیامک بانکی و خروجی گوگل درایو",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

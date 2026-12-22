@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">حسابیار</string>
+    <string name="currency_toman">ت</string>
+    <string name="currency_rial">ریال</string>
+    <string name="nav_dashboard">خانه</string>
+    <string name="nav_transactions">تراکنش‌ها</string>
+    <string name="nav_sms_import">پیامک</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="cd_add_transaction">ثبت تراکنش جدید</string>
+    <string name="cd_open_calculator">باز کردن ماشین‌حساب</string>
+    <string name="cd_prev_month">ماه قبل</string>
+    <string name="cd_next_month">ماه بعد</string>
+    <string name="cd_edit">ویرایش</string>
+    <string name="cd_delete">حذف</string>
+    <string name="cd_close">بستن</string>
+    <string name="cd_clear">پاک کردن</string>
+    <string name="cd_back">بازگشت</string>
+    <string name="cd_view_mode">تغییر نمایش لیست یا جدول</string>
+</resources>
