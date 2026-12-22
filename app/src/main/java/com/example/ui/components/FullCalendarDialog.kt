@@ -42,6 +42,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,17 +51,19 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
-import com.example.ui.theme.BrandIndigo
+import com.example.ui.theme.BrandIndigoDark
 import com.example.ui.theme.BrandIndigoTint
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.Obsidian
 import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.SurfaceWhite
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.tabular
 import com.example.util.CurrencyUtils
 import com.example.util.JalaliCalendar
+import com.example.util.JalaliDate
 
 private enum class CalendarMode(val label: String) {
   DAY("روز"),
@@ -68,13 +72,15 @@ private enum class CalendarMode(val label: String) {
 }
 
 /**
- * Full Persian Shamsi (Jalali) calendar picker modal letting users select Day, Month, or Year.
+ * Full Persian Shamsi (Jalali) calendar picker modal with accurate weekday headers (ش تا ج),
+ * proper first-weekday RTL grid alignment, and distinct Today / Selected / Unavailable visuals.
  */
 @Composable
 fun FullCalendarPickerDialog(
   initialYear: Int,
   initialMonth: Int,
   daysWithActivity: Set<Int> = emptySet(),
+  maxSelectableDate: JalaliDate? = null,
   onDismiss: () -> Unit,
   onSelectMonth: (year: Int, month: Int) -> Unit,
   onSelectDay: (year: Int, month: Int, day: Int) -> Unit
@@ -85,7 +91,7 @@ fun FullCalendarPickerDialog(
   var mode by remember { mutableStateOf(CalendarMode.DAY) }
 
   val today = remember { JalaliCalendar.today() }
-  val maxDays = JalaliCalendar.daysInMonth(viewYear, viewMonth)
+  val gridRows = remember(viewYear, viewMonth) { JalaliCalendar.buildMonthGrid(viewYear, viewMonth) }
   val shamsiHeader = JalaliCalendar.formatMonthHeaderFa(viewYear, viewMonth)
 
   Dialog(
@@ -141,7 +147,7 @@ fun FullCalendarPickerDialog(
               Surface(
                 modifier = Modifier
                   .weight(1f)
-                  .heightIn(min = 46.dp)
+                  .heightIn(min = 48.dp)
                   .testTag("calendar_mode_${m.name.lowercase()}"),
                 shape = RoundedCornerShape(10.dp),
                 color = if (selected) Obsidian else Color.Transparent,
@@ -160,7 +166,7 @@ fun FullCalendarPickerDialog(
           }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         when (mode) {
           CalendarMode.DAY -> {
@@ -189,54 +195,95 @@ fun FullCalendarPickerDialog(
               }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            val rows = (1..maxDays).chunked(7)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              rows.forEach { week ->
+            // RTL Persian weekday header row: شنبه تا جمعه
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("calendar_weekday_headers"),
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              JalaliCalendar.weekDaysShortFa.forEach { w ->
+                Box(modifier = Modifier.weight(1f).padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                  Text(
+                    text = w,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = TextMuted
+                  )
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              gridRows.forEach { week ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                   week.forEach { d ->
-                    val isToday = viewYear == today.year && viewMonth == today.month && d == today.day
-                    val isSelected = selectedDay == d
-                    val hasActivity = viewYear == initialYear && viewMonth == initialMonth && d in daysWithActivity
-                    Column(
-                      modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                          when {
-                            isSelected -> Obsidian
-                            isToday -> BrandIndigoTint
-                            else -> SurfaceSubtle.copy(alpha = 0.7f)
+                    if (d == null) {
+                      Spacer(modifier = Modifier.weight(1f).heightIn(min = 48.dp))
+                    } else {
+                      val cellDate = JalaliDate(viewYear, viewMonth, d)
+                      val isToday = viewYear == today.year && viewMonth == today.month && d == today.day
+                      val isSelected = selectedDay == d
+                      val hasActivity = viewYear == initialYear && viewMonth == initialMonth && d in daysWithActivity
+                      val isUnavailable = maxSelectableDate != null && JalaliCalendar.isAfter(cellDate, maxSelectableDate)
+
+                      Surface(
+                        modifier = Modifier
+                          .weight(1f)
+                          .heightIn(min = 48.dp)
+                          .semantics {
+                            contentDescription = buildString {
+                              append(cellDate.formatDayFullFa())
+                              if (isToday) append("، امروز")
+                              if (hasActivity) append("، دارای تراکنش")
+                              if (isUnavailable) append("، غیرقابل انتخاب")
+                            }
                           }
-                        )
-                        .clickable { selectedDay = d },
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      verticalArrangement = Arrangement.Center
-                    ) {
-                      Text(
-                        text = CurrencyUtils.toPersianDigits(d.toString()),
-                        fontSize = 13.sp,
-                        fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                          .testTag("calendar_day_${viewYear}_${viewMonth}_$d"),
+                        shape = RoundedCornerShape(12.dp),
                         color = when {
-                          isSelected -> Color.White
-                          isToday -> BrandIndigo
-                          else -> TextPrimary
+                          isUnavailable -> SurfaceSubtle.copy(alpha = 0.4f)
+                          isSelected -> Obsidian
+                          isToday -> BrandIndigoTint
+                          else -> SurfaceSubtle.copy(alpha = 0.72f)
                         },
-                        textAlign = TextAlign.Center
-                      )
-                      if (hasActivity) {
-                        Box(
-                          modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(if (isSelected) Color.White else BrandIndigo)
-                        )
+                        border = if (isToday && !isSelected) BorderStroke(1.5.dp, BrandIndigoDark) else null,
+                        enabled = !isUnavailable,
+                        onClick = { selectedDay = d }
+                      ) {
+                        Column(
+                          horizontalAlignment = Alignment.CenterHorizontally,
+                          verticalArrangement = Arrangement.Center
+                        ) {
+                          Text(
+                            text = CurrencyUtils.toPersianDigits(d.toString()),
+                            fontSize = 13.sp,
+                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                            color = when {
+                              isUnavailable -> TextMuted.copy(alpha = 0.5f)
+                              isSelected -> Color.White
+                              isToday -> BrandIndigoDark
+                              else -> TextPrimary
+                            },
+                            textAlign = TextAlign.Center
+                          )
+                          if (hasActivity && !isUnavailable) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Box(
+                              modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) Color.White else BrandIndigoDark)
+                            )
+                          }
+                        }
                       }
                     }
                   }
-                  repeat(7 - week.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
               }
             }
@@ -326,7 +373,7 @@ fun FullCalendarPickerDialog(
             },
             modifier = Modifier.heightIn(min = 48.dp)
           ) {
-            Text("امروز", color = BrandIndigo, fontWeight = FontWeight.Bold)
+            Text("امروز", color = BrandIndigoDark, fontWeight = FontWeight.Bold)
           }
           Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {

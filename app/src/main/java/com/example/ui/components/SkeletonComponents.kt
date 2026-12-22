@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +41,10 @@ private val ShimmerHighlight = Color(0xFFF9FAFC)
  */
 @Composable
 fun rememberShimmerProgress(): State<Float> {
+  val reducedMotion = rememberIsReducedMotion()
+  if (reducedMotion) {
+    return remember { mutableFloatStateOf(0.5f) }
+  }
   val transition = rememberInfiniteTransition(label = "skeletonShimmer")
   return transition.animateFloat(
     initialValue = -0.4f,
@@ -57,20 +63,25 @@ fun ShimmerBox(
   shape: Shape = RoundedCornerShape(10.dp),
   progress: State<Float> = rememberShimmerProgress()
 ) {
+  val reducedMotion = rememberIsReducedMotion()
   Box(
     modifier = modifier
       .clip(shape)
       .drawBehind {
-        val p = progress.value
-        val startX = size.width * (p - 0.35f)
-        val endX = size.width * (p + 0.35f)
-        drawRect(
-          brush = Brush.linearGradient(
-            colors = listOf(ShimmerBase, ShimmerHighlight, ShimmerBase),
-            start = Offset(startX, 0f),
-            end = Offset(endX, size.height)
+        if (reducedMotion) {
+          drawRect(color = ShimmerBase)
+        } else {
+          val p = progress.value
+          val startX = size.width * (p - 0.35f)
+          val endX = size.width * (p + 0.35f)
+          drawRect(
+            brush = Brush.linearGradient(
+              colors = listOf(ShimmerBase, ShimmerHighlight, ShimmerBase),
+              start = Offset(startX, 0f),
+              end = Offset(endX, size.height)
+            )
           )
-        )
+        }
       }
   )
 }

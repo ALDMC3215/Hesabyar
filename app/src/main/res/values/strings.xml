@@ -1,6 +1,6 @@
 <resources>
     <string name="app_name">حسابیار</string>
-    <string name="currency_toman">ت</string>
+    <string name="currency_toman">تومان</string>
     <string name="currency_rial">ریال</string>
     <string name="nav_dashboard">خانه</string>
     <string name="nav_transactions">تراکنش‌ها</string>

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,7 +36,9 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,16 +67,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.UserPreferences
 import com.example.ui.components.BentoCard
 import com.example.ui.components.EditorialTopBar
-import com.example.ui.theme.BrandIndigo
+import com.example.ui.theme.BrandIndigoDark
 import com.example.ui.theme.BrandIndigoTint
-import com.example.ui.theme.ExpenseRose
+import com.example.ui.theme.ExpenseRoseDark
 import com.example.ui.theme.ExpenseRoseTint
 import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.IncomeEmerald
+import com.example.ui.theme.IncomeEmeraldDark
 import com.example.ui.theme.IncomeEmeraldTint
 import com.example.ui.theme.Obsidian
 import com.example.ui.theme.SurfaceSubtle
@@ -93,10 +95,14 @@ import com.example.util.CurrencyUtils
 fun SettingsScreen(
   preferences: UserPreferences,
   totalTransactionsCount: Int,
+  hasSmsPermission: Boolean = false,
   isDriveUploading: Boolean,
+  bottomOverlayClearance: Dp = 88.dp,
   onBack: () -> Unit,
   onSaveBudget: (Long) -> Unit,
   onOpenCalculator: () -> Unit,
+  onRequestSmsPermission: () -> Unit = {},
+  onOpenSmsScanner: () -> Unit = {},
   onUploadAiReportToDrive: () -> Unit,
   onUploadCsvToDrive: () -> Unit,
   onSaveViaFilePicker: () -> Unit,
@@ -109,6 +115,7 @@ fun SettingsScreen(
   modifier: Modifier = Modifier
 ) {
   val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val effectiveBottomPadding = if (bottomOverlayClearance > 0.dp) bottomOverlayClearance + 16.dp else navBottomInset + 20.dp
   var budgetInput by remember(preferences.monthlyBudgetToman) {
     mutableStateOf(preferences.monthlyBudgetToman.toString())
   }
@@ -123,19 +130,23 @@ fun SettingsScreen(
       modifier = Modifier
         .fillMaxSize()
         .imePadding(),
-      contentPadding = PaddingValues(bottom = metrics.bottomNavClearance + navBottomInset),
+      contentPadding = PaddingValues(bottom = effectiveBottomPadding),
       verticalArrangement = Arrangement.spacedBy(metrics.cardGap)
     ) {
       item(key = "header") {
         EditorialTopBar(
           title = "تنظیمات",
-          leftIcon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-          leftContentDescription = stringResource(R.string.cd_back),
-          onLeftClick = onBack
+          startIcon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+          startContentDescription = stringResource(R.string.cd_back),
+          onStartClick = onBack
         )
       }
 
-      // Monthly Budget Target
+      // Section 1: Appearance & Financial Preferences
+      item(key = "sec_prefs") {
+        SettingsSectionLabel(title = "ظاهر و ترجیحات مالی", horizontalPadding = hPad)
+      }
+
       item(key = "budget") {
         BentoCard(modifier = Modifier.padding(horizontal = hPad), shape = RoundedCornerShape(24.dp)) {
           Column(modifier = Modifier.padding(cPad)) {
@@ -172,7 +183,7 @@ fun SettingsScreen(
               modifier = Modifier
                 .fillMaxWidth()
                 .testTag("settings_budget_input"),
-              label = { Text("مبلغ بودجه (ت)") },
+              label = { Text("مبلغ بودجه (به تومان)") },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
               shape = RoundedCornerShape(14.dp),
@@ -187,7 +198,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              listOf(12_000_000L to "۱۲ م ت", 18_000_000L to "۱۸ م ت", 25_000_000L to "۲۵ م ت").forEach { (valToman, label) ->
+              listOf(12_000_000L to "۱۲ میلیون", 18_000_000L to "۱۸ میلیون", 25_000_000L to "۲۵ میلیون").forEach { (valToman, label) ->
                 Surface(
                   modifier = Modifier
                     .weight(1f)
@@ -228,7 +239,26 @@ fun SettingsScreen(
         }
       }
 
-      // Google Drive & AI Agents Card
+      item(key = "tools") {
+        BentoCard(modifier = Modifier.padding(horizontal = hPad), shape = RoundedCornerShape(24.dp)) {
+          SettingsActionRow(
+            horizontalPadding = cPad,
+            icon = Icons.Rounded.Calculate,
+            iconTint = BrandIndigoDark,
+            iconBg = BrandIndigoTint,
+            title = "ماشین‌حساب سریع",
+            subtitle = "محاسبه مبلغ و انتقال مستقیم به ثبت تراکنش",
+            onClick = onOpenCalculator,
+            testTag = "settings_open_calculator"
+          )
+        }
+      }
+
+      // Section 2: Data & Backup
+      item(key = "sec_data") {
+        SettingsSectionLabel(title = "داده‌ها و پشتیبان‌گیری", horizontalPadding = hPad)
+      }
+
       item(key = "drive") {
         BentoCard(modifier = Modifier.padding(horizontal = hPad), shape = RoundedCornerShape(24.dp)) {
           Column(modifier = Modifier.padding(vertical = 6.dp)) {
@@ -260,14 +290,14 @@ fun SettingsScreen(
                     Icon(
                       Icons.Rounded.CheckCircle,
                       contentDescription = null,
-                      tint = IncomeEmerald,
+                      tint = IncomeEmeraldDark,
                       modifier = Modifier.size(13.dp)
                     )
                   }
                   Text(
                     text = if (preferences.driveConnected) "متصل" else "متصل نیست",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (preferences.driveConnected) IncomeEmerald else TextSecondary,
+                    color = if (preferences.driveConnected) IncomeEmeraldDark else TextSecondary,
                     maxLines = 1
                   )
                 }
@@ -288,7 +318,7 @@ fun SettingsScreen(
             SettingsActionRow(
               horizontalPadding = cPad,
               icon = if (preferences.driveConnected) Icons.Rounded.CloudDone else Icons.Rounded.AutoAwesome,
-              iconTint = BrandIndigo,
+              iconTint = BrandIndigoDark,
               iconBg = BrandIndigoTint,
               title = if (preferences.driveConnected) {
                 "آپلود گزارش هوش مصنوعی در درایو (.md)"
@@ -331,7 +361,7 @@ fun SettingsScreen(
             SettingsActionRow(
               horizontalPadding = cPad,
               icon = Icons.Rounded.Share,
-              iconTint = IncomeEmerald,
+              iconTint = IncomeEmeraldDark,
               iconBg = IncomeEmeraldTint,
               title = "اشتراک‌گذاری گزارش (Gemini / Dots)",
               subtitle = "ارسال خلاصه ماهانه به تومان از طریق منوی اشتراک",
@@ -356,7 +386,7 @@ fun SettingsScreen(
                   Text(
                     "قطع اتصال گوگل درایو",
                     style = MaterialTheme.typography.labelMedium,
-                    color = ExpenseRose
+                    color = ExpenseRoseDark
                   )
                 }
               }
@@ -365,28 +395,11 @@ fun SettingsScreen(
         }
       }
 
-      // Tools Card
-      item(key = "tools") {
-        BentoCard(modifier = Modifier.padding(horizontal = hPad), shape = RoundedCornerShape(24.dp)) {
-          SettingsActionRow(
-            horizontalPadding = cPad,
-            icon = Icons.Rounded.Calculate,
-            iconTint = BrandIndigo,
-            iconBg = BrandIndigoTint,
-            title = "ماشین‌حساب سریع",
-            subtitle = "محاسبه مبلغ و انتقال مستقیم به ثبت تراکنش",
-            onClick = onOpenCalculator,
-            testTag = "settings_open_calculator"
-          )
-        }
-      }
-
-      // Data Management Card
       item(key = "data") {
         BentoCard(modifier = Modifier.padding(horizontal = hPad), shape = RoundedCornerShape(24.dp)) {
           Column(modifier = Modifier.padding(vertical = 6.dp)) {
             Text(
-              text = "مدیریت داده‌ها · ${CurrencyUtils.toPersianDigits(totalTransactionsCount.toString())} رکورد",
+              text = "پشتیبان‌گیری محلی · ${CurrencyUtils.toPersianDigits(totalTransactionsCount.toString())} رکورد",
               style = MaterialTheme.typography.labelMedium.tabular(),
               color = TextSecondary,
               modifier = Modifier.padding(horizontal = cPad, vertical = 12.dp)
@@ -395,10 +408,10 @@ fun SettingsScreen(
             SettingsActionRow(
               horizontalPadding = cPad,
               icon = Icons.Rounded.Description,
-              iconTint = IncomeEmerald,
+              iconTint = IncomeEmeraldDark,
               iconBg = IncomeEmeraldTint,
               title = "خروجی اکسل (CSV)",
-              subtitle = "سازگار با فارسی (UTF-8 BOM) · همه مبالغ به ت",
+              subtitle = "سازگار با فارسی (UTF-8 BOM) · همه مبالغ به تومان",
               onClick = onExportCsv,
               testTag = "settings_export_csv"
             )
@@ -407,7 +420,7 @@ fun SettingsScreen(
             SettingsActionRow(
               horizontalPadding = cPad,
               icon = Icons.Rounded.Download,
-              iconTint = BrandIndigo,
+              iconTint = BrandIndigoDark,
               iconBg = BrandIndigoTint,
               title = "پشتیبان‌گیری JSON",
               subtitle = "ذخیره کامل تراکنش‌ها و بودجه ماهانه",
@@ -426,26 +439,101 @@ fun SettingsScreen(
               onClick = onImportJson,
               testTag = "settings_import_json"
             )
-            HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(horizontal = cPad))
+          }
+        }
+      }
 
+      // Clearly separated destructive reset card
+      item(key = "destructive_zone") {
+        BentoCard(
+          modifier = Modifier.padding(horizontal = hPad),
+          shape = RoundedCornerShape(24.dp),
+          borderColor = ExpenseRoseDark.copy(alpha = 0.25f)
+        ) {
+          SettingsActionRow(
+            horizontalPadding = cPad,
+            icon = Icons.Rounded.RestartAlt,
+            iconTint = ExpenseRoseDark,
+            iconBg = ExpenseRoseTint,
+            title = "بازنشانی به داده‌های نمونه",
+            subtitle = "پاک‌سازی کامل دفتر فعلی و بازگشت به داده‌های نمونه",
+            onClick = { showResetConfirm = true },
+            testTag = "settings_reset_demo"
+          )
+        }
+      }
+
+      // Section 3: Permissions & SMS
+      item(key = "sec_permissions") {
+        SettingsSectionLabel(title = "مجوزها و پیامک", horizontalPadding = hPad)
+      }
+
+      item(key = "permissions_card") {
+        BentoCard(modifier = Modifier.padding(horizontal = hPad), shape = RoundedCornerShape(24.dp)) {
+          Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = cPad, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Text(
+                text = "دسترسی به پیامک‌های بانکی",
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary,
+                modifier = Modifier.weight(1f)
+              )
+              Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (hasSmsPermission) IncomeEmeraldTint else WarningAmberTint
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  Icon(
+                    imageVector = if (hasSmsPermission) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = if (hasSmsPermission) IncomeEmeraldDark else WarningAmberDark,
+                    modifier = Modifier.size(13.dp)
+                  )
+                  Text(
+                    text = if (hasSmsPermission) "فعال" else "غیرفعال",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasSmsPermission) IncomeEmeraldDark else WarningAmberDark
+                  )
+                }
+              }
+            }
+            HorizontalDivider(color = HairlineBorder, modifier = Modifier.padding(horizontal = cPad))
             SettingsActionRow(
               horizontalPadding = cPad,
-              icon = Icons.Rounded.RestartAlt,
-              iconTint = ExpenseRose,
-              iconBg = ExpenseRoseTint,
-              title = "بازنشانی به داده‌های نمونه",
-              subtitle = "پاک‌سازی دفتر و بارگذاری تراکنش‌های نمونه فارسی",
-              onClick = { showResetConfirm = true },
-              testTag = "settings_reset_demo"
+              icon = Icons.Rounded.Sms,
+              iconTint = BrandIndigoDark,
+              iconBg = BrandIndigoTint,
+              title = if (hasSmsPermission) "باز کردن اسکنر پیامک بانکی" else "درخواست مجوز خواندن پیامک",
+              subtitle = "برای شناسایی تراکنش‌های بانکی روی دستگاه بدون ارسال به سرور",
+              onClick = if (hasSmsPermission) onOpenSmsScanner else onRequestSmsPermission,
+              testTag = "settings_sms_permission_action"
             )
           }
         }
       }
 
+      // Section 4: About
+      item(key = "sec_about") {
+        SettingsSectionLabel(title = "درباره حسابیار", horizontalPadding = hPad)
+      }
+
       item(key = "about") {
+        val versionFa = remember { CurrencyUtils.toPersianDigits(BuildConfig.VERSION_NAME) }
         BentoCard(modifier = Modifier.padding(horizontal = hPad), shape = RoundedCornerShape(24.dp)) {
           Row(
-            modifier = Modifier.padding(cPad),
+            modifier = Modifier
+              .padding(cPad)
+              .testTag("settings_about_card"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
           ) {
@@ -456,11 +544,11 @@ fun SettingsScreen(
                 .background(IncomeEmeraldTint),
               contentAlignment = Alignment.Center
             ) {
-              Icon(Icons.Rounded.Security, contentDescription = null, tint = IncomeEmerald, modifier = Modifier.size(20.dp))
+              Icon(Icons.Rounded.Security, contentDescription = null, tint = IncomeEmeraldDark, modifier = Modifier.size(20.dp))
             }
-            Column(modifier = Modifier.weight(1f)) {
-              Text("حسابیار · نسخه ۱.۲", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-              Text("فونت ایران‌یکان · تمام مبالغ فقط به تومان (ت).", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text("حسابیار · نسخه $versionFa", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+              Text("فونت ایران‌یکان · نمایش و محاسبه مبالغ به تومان", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
             }
           }
         }
@@ -478,7 +566,7 @@ fun SettingsScreen(
       confirmButton = {
         Button(
           onClick = { showResetConfirm = false; onResetDemoData() },
-          colors = ButtonDefaults.buttonColors(containerColor = ExpenseRose),
+          colors = ButtonDefaults.buttonColors(containerColor = ExpenseRoseDark),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier.heightIn(min = 48.dp)
         ) {
@@ -492,6 +580,19 @@ fun SettingsScreen(
       }
     )
   }
+}
+
+@Composable
+private fun SettingsSectionLabel(
+  title: String,
+  horizontalPadding: Dp
+) {
+  Text(
+    text = title,
+    style = MaterialTheme.typography.labelLarge,
+    color = TextSecondary,
+    modifier = Modifier.padding(horizontal = horizontalPadding + 4.dp, vertical = 2.dp)
+  )
 }
 
 @Composable
@@ -540,7 +641,7 @@ private fun SettingsActionRow(
         CircularProgressIndicator(
           modifier = Modifier.size(20.dp),
           strokeWidth = 2.dp,
-          color = BrandIndigo
+          color = BrandIndigoDark
         )
       } else {
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = TextMuted, modifier = Modifier.size(18.dp))

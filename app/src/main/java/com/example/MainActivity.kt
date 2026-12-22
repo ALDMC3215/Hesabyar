@@ -15,8 +15,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,9 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.AppTab
+import com.example.model.TransactionType
 import com.example.ui.components.FloatingBottomNavigationBar
 import com.example.ui.components.FloatingToastBanner
 import com.example.ui.components.FullCalendarPickerDialog
+import com.example.ui.components.HesabyarNavigationRail
 import com.example.ui.components.MiniCalculatorDialog
 import com.example.ui.components.TransactionEntryBottomSheet
 import com.example.ui.screens.DashboardScreen
@@ -87,6 +93,7 @@ fun HesabyarApp(viewModel: HesabyarViewModel) {
   val smsPermissionGranted by viewModel.smsPermissionGranted.collectAsStateWithLifecycle()
   val lastScanStats by viewModel.lastScanStats.collectAsStateWithLifecycle()
   val showEntrySheet by viewModel.showEntrySheet.collectAsStateWithLifecycle()
+  val defaultEntryType by viewModel.defaultEntryType.collectAsStateWithLifecycle()
   val editingTransaction by viewModel.editingTransaction.collectAsStateWithLifecycle()
   val showCalculator by viewModel.showCalculatorModal.collectAsStateWithLifecycle()
   val showCalendarPicker by viewModel.showCalendarPicker.collectAsStateWithLifecycle()
@@ -97,6 +104,8 @@ fun HesabyarApp(viewModel: HesabyarViewModel) {
   var prefilledCalcAmount by remember { mutableStateOf<Long?>(null) }
   var pendingDriveFormat by remember { mutableStateOf<DriveExportFormat?>(null) }
   var inMemoryDriveToken by remember { mutableStateOf<String?>(null) }
+  var measuredBottomNavHeight by remember { mutableStateOf(88.dp) }
+  var measuredStickySummaryHeight by remember { mutableStateOf(0.dp) }
 
   fun clearCachedDriveToken(@Suppress("UNUSED_PARAMETER") token: String) {
     inMemoryDriveToken = null
@@ -165,14 +174,12 @@ fun HesabyarApp(viewModel: HesabyarViewModel) {
       }
   }
 
-  // Runtime READ_SMS permission launcher (explicitly requested by user for Google Messages inbox access)
   val smsPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
   ) { granted ->
     viewModel.onSmsPermissionResult(granted, context)
   }
 
-  // Request SMS permission immediately when the app opens (or auto-scan if already granted)
   LaunchedEffect(Unit) {
     val alreadyGranted = ContextCompat.checkSelfPermission(
       context,
@@ -211,7 +218,7 @@ fun HesabyarApp(viewModel: HesabyarViewModel) {
         context.contentResolver.openOutputStream(uri)?.use { stream ->
           stream.write(viewModel.buildCsvExport().toByteArray(Charsets.UTF_8))
         }
-        viewModel.notifyMessage("فایل CSV ذخیره شد (ت)")
+        viewModel.notifyMessage("فایل CSV ذخیره شد (تومان)")
       }.onFailure {
         viewModel.notifyMessage("خطا در ذخیره فایل CSV")
       }
@@ -252,135 +259,187 @@ fun HesabyarApp(viewModel: HesabyarViewModel) {
     BackHandler { viewModel.selectTab(AppTab.DASHBOARD) }
   }
 
-  Box(
+  BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
-      .background(AppCanvas),
-    contentAlignment = Alignment.TopCenter
+      .background(AppCanvas)
   ) {
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .widthIn(max = 560.dp)
-        .statusBarsPadding()
-        .displayCutoutPadding()
-    ) {
-      val stateHolder = rememberSaveableStateHolder()
-      stateHolder.SaveableStateProvider(key = currentTab.route) {
-        when (currentTab) {
-          AppTab.DASHBOARD -> DashboardScreen(
-            summary = summary,
-            isLoading = isDashboardLoading,
-            onOpenCalendarPicker = viewModel::openCalendarPicker,
-            onSelectRange = viewModel::selectRange,
-            onViewAllTransactions = { viewModel.selectTab(AppTab.TRANSACTIONS) },
-            onSelectCategory = viewModel::filterLedgerByCategory,
-            onEditTransaction = viewModel::openEditEntrySheet,
-            onOpenSmsImport = { viewModel.selectTab(AppTab.SMS_IMPORT) }
-          )
+    val useNavigationRail = maxWidth >= 600.dp
+    val effectiveBottomNavClearance = if (useNavigationRail) 0.dp else measuredBottomNavHeight
+    val stickyHeightForCurrentTab = if (currentTab == AppTab.TRANSACTIONS) measuredStickySummaryHeight else 0.dp
 
-          AppTab.TRANSACTIONS -> TransactionsScreen(
-            transactions = filteredTransactions,
-            filterState = ledgerFilter,
-            isLoading = isLedgerLoading,
-            selectedYear = selectedYearMonth.first,
-            selectedMonth = selectedYearMonth.second,
-            onBack = { viewModel.selectTab(AppTab.DASHBOARD) },
-            onOpenCalendarPicker = viewModel::openCalendarPicker,
-            onClearDayFilter = viewModel::clearDayFilter,
-            onSearchChange = viewModel::updateSearchQuery,
-            onTypeFilterChange = viewModel::updateTypeFilter,
-            onCategoryFilterChange = viewModel::updateCategoryFilter,
-            onToggleMonthFilter = viewModel::toggleMonthFilter,
-            onViewModeChange = viewModel::setViewMode,
-            onEdit = viewModel::openEditEntrySheet,
-            onDelete = viewModel::deleteTransactionWithUndo
-          )
-
-          AppTab.SMS_IMPORT -> SmsImportScreen(
-            smsInput = smsInput,
-            hasSmsPermission = smsPermissionGranted,
-            isScanning = isSmsScanning,
-            lastScanStats = lastScanStats,
-            queue = smsQueue,
-            onBack = { viewModel.selectTab(AppTab.DASHBOARD) },
-            onRequestSmsPermission = { smsPermissionLauncher.launch(Manifest.permission.READ_SMS) },
-            onScanInbox = { viewModel.scanDeviceSmsInbox(context) },
-            onSmsInputChange = viewModel::updateSmsInput,
-            onInsertSample = viewModel::insertSampleSms,
-            onParseClick = viewModel::parseSmsInput,
-            onUpdateItem = viewModel::updateQueuedSms,
-            onDismissItem = viewModel::dismissQueuedSms,
-            onSaveSingle = viewModel::saveSingleQueuedSms,
-            onSaveAll = viewModel::saveAllQueuedSms
-          )
-
-          AppTab.SETTINGS -> SettingsScreen(
-            preferences = preferences,
-            totalTransactionsCount = allTransactions.size,
-            isDriveUploading = isDriveUploading,
-            onBack = { viewModel.selectTab(AppTab.DASHBOARD) },
-            onSaveBudget = viewModel::updateMonthlyBudget,
-            onOpenCalculator = viewModel::openCalculator,
-            onUploadAiReportToDrive = {
-              authorizeAndUploadToDrive(DriveExportFormat.AI_MARKDOWN)
-            },
-            onUploadCsvToDrive = {
-              authorizeAndUploadToDrive(DriveExportFormat.CSV)
-            },
-            onSaveViaFilePicker = {
-              csvExportLauncher.launch("hesabyar_drive_report_${selectedYearMonth.first}_${selectedYearMonth.second}.csv")
-            },
-            onDisconnectDrive = {
-              inMemoryDriveToken?.let { clearCachedDriveToken(it) }
-              viewModel.disconnectDrive()
-            },
-            onShareAiReport = {
-              val report = viewModel.buildAiMonthlyReport()
-              val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "گزارش ماهانه حسابیار (ت)")
-                putExtra(Intent.EXTRA_TEXT, report)
-              }
-              context.startActivity(Intent.createChooser(sendIntent, "ارسال گزارش به Gemini، Dots یا گوگل درایو"))
-            },
-            onExportCsv = {
-              csvExportLauncher.launch("hesabyar_report_${selectedYearMonth.first}_${selectedYearMonth.second}.csv")
-            },
-            onExportJson = {
-              jsonExportLauncher.launch("hesabyar_backup_${selectedYearMonth.first}_${selectedYearMonth.second}.json")
-            },
-            onImportJson = {
-              jsonImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-            },
-            onResetDemoData = viewModel::resetToDemoData
-          )
-        }
+    Row(modifier = Modifier.fillMaxSize()) {
+      if (useNavigationRail) {
+        HesabyarNavigationRail(
+          currentTab = currentTab,
+          smsBadgeCount = smsQueue.size,
+          onSelectTab = viewModel::selectTab,
+          onFabClick = {
+            prefilledCalcAmount = null
+            viewModel.openNewEntrySheet(TransactionType.EXPENSE)
+          }
+        )
       }
 
-      FloatingToastBanner(
-        message = undoEvent?.message ?: activeToast,
-        undoLabel = if (undoEvent != null) "بازگردانی" else null,
-        onUndo = if (undoEvent != null) viewModel::undoDelete else null,
-        onDismiss = {
-          if (undoEvent != null) viewModel.dismissUndo() else activeToast = null
-        },
+      Box(
         modifier = Modifier
-          .align(Alignment.BottomCenter)
-          .navigationBarsPadding()
-          .padding(bottom = 104.dp)
-      )
+          .weight(1f)
+          .fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = if (useNavigationRail) 980.dp else 560.dp)
+            .statusBarsPadding()
+            .displayCutoutPadding()
+        ) {
+          val stateHolder = rememberSaveableStateHolder()
+          stateHolder.SaveableStateProvider(key = currentTab.route) {
+            when (currentTab) {
+              AppTab.DASHBOARD -> DashboardScreen(
+                summary = summary,
+                isLoading = isDashboardLoading,
+                bottomOverlayClearance = effectiveBottomNavClearance,
+                onOpenCalendarPicker = viewModel::openCalendarPicker,
+                onSelectRange = viewModel::selectRange,
+                onRegisterExpense = {
+                  prefilledCalcAmount = null
+                  viewModel.openNewEntrySheet(TransactionType.EXPENSE)
+                },
+                onRegisterIncome = {
+                  prefilledCalcAmount = null
+                  viewModel.openNewEntrySheet(TransactionType.INCOME)
+                },
+                onOpenCalculator = viewModel::openCalculator,
+                onViewAllTransactions = { viewModel.selectTab(AppTab.TRANSACTIONS) },
+                onViewByType = viewModel::openTransactionsFiltered,
+                onSelectCategory = viewModel::filterLedgerByCategory,
+                onEditTransaction = viewModel::openEditEntrySheet,
+                onOpenSmsImport = { viewModel.selectTab(AppTab.SMS_IMPORT) }
+              )
 
-      FloatingBottomNavigationBar(
-        currentTab = currentTab,
-        smsBadgeCount = smsQueue.size,
-        onSelectTab = viewModel::selectTab,
-        onFabClick = {
-          prefilledCalcAmount = null
-          viewModel.openNewEntrySheet()
-        },
-        modifier = Modifier.align(Alignment.BottomCenter)
-      )
+              AppTab.TRANSACTIONS -> TransactionsScreen(
+                transactions = filteredTransactions,
+                filterState = ledgerFilter,
+                isLoading = isLedgerLoading,
+                selectedYear = selectedYearMonth.first,
+                selectedMonth = selectedYearMonth.second,
+                bottomNavHeight = effectiveBottomNavClearance,
+                onStickySummaryMeasured = { measuredStickySummaryHeight = it },
+                onBack = { viewModel.selectTab(AppTab.DASHBOARD) },
+                onOpenCalendarPicker = viewModel::openCalendarPicker,
+                onClearDayFilter = viewModel::clearDayFilter,
+                onSearchChange = viewModel::updateSearchQuery,
+                onTypeFilterChange = viewModel::updateTypeFilter,
+                onCategoryFilterChange = viewModel::updateCategoryFilter,
+                onToggleMonthFilter = viewModel::toggleMonthFilter,
+                onResetFilters = viewModel::resetLedgerFilters,
+                onViewModeChange = viewModel::setViewMode,
+                onEdit = viewModel::openEditEntrySheet,
+                onDelete = viewModel::deleteTransactionWithUndo
+              )
+
+              AppTab.SMS_IMPORT -> SmsImportScreen(
+                smsInput = smsInput,
+                hasSmsPermission = smsPermissionGranted,
+                isScanning = isSmsScanning,
+                lastScanStats = lastScanStats,
+                queue = smsQueue,
+                bottomOverlayClearance = effectiveBottomNavClearance,
+                onBack = { viewModel.selectTab(AppTab.DASHBOARD) },
+                onRequestSmsPermission = { smsPermissionLauncher.launch(Manifest.permission.READ_SMS) },
+                onScanInbox = { viewModel.scanDeviceSmsInbox(context) },
+                onSmsInputChange = viewModel::updateSmsInput,
+                onInsertSample = viewModel::insertSampleSms,
+                onParseClick = viewModel::parseSmsInput,
+                onUpdateItem = viewModel::updateQueuedSms,
+                onDismissItem = viewModel::dismissQueuedSms,
+                onSaveSingle = viewModel::saveSingleQueuedSms,
+                onSaveAll = viewModel::saveAllQueuedSms
+              )
+
+              AppTab.SETTINGS -> SettingsScreen(
+                preferences = preferences,
+                totalTransactionsCount = allTransactions.size,
+                hasSmsPermission = smsPermissionGranted,
+                isDriveUploading = isDriveUploading,
+                bottomOverlayClearance = effectiveBottomNavClearance,
+                onBack = { viewModel.selectTab(AppTab.DASHBOARD) },
+                onSaveBudget = viewModel::updateMonthlyBudget,
+                onOpenCalculator = viewModel::openCalculator,
+                onRequestSmsPermission = { smsPermissionLauncher.launch(Manifest.permission.READ_SMS) },
+                onOpenSmsScanner = { viewModel.selectTab(AppTab.SMS_IMPORT) },
+                onUploadAiReportToDrive = {
+                  authorizeAndUploadToDrive(DriveExportFormat.AI_MARKDOWN)
+                },
+                onUploadCsvToDrive = {
+                  authorizeAndUploadToDrive(DriveExportFormat.CSV)
+                },
+                onSaveViaFilePicker = {
+                  csvExportLauncher.launch("hesabyar_drive_report_${selectedYearMonth.first}_${selectedYearMonth.second}.csv")
+                },
+                onDisconnectDrive = {
+                  inMemoryDriveToken?.let { clearCachedDriveToken(it) }
+                  viewModel.disconnectDrive()
+                },
+                onShareAiReport = {
+                  val report = viewModel.buildAiMonthlyReport()
+                  val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "گزارش ماهانه حسابیار (تومان)")
+                    putExtra(Intent.EXTRA_TEXT, report)
+                  }
+                  context.startActivity(Intent.createChooser(sendIntent, "ارسال گزارش به Gemini، Dots یا گوگل درایو"))
+                },
+                onExportCsv = {
+                  csvExportLauncher.launch("hesabyar_report_${selectedYearMonth.first}_${selectedYearMonth.second}.csv")
+                },
+                onExportJson = {
+                  jsonExportLauncher.launch("hesabyar_backup_${selectedYearMonth.first}_${selectedYearMonth.second}.json")
+                },
+                onImportJson = {
+                  jsonImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onResetDemoData = viewModel::resetToDemoData
+              )
+            }
+          }
+
+          // Coordinated bottom overlays: toast sits cleanly above sticky summary and bottom nav without overlap
+          Column(
+            modifier = Modifier
+              .align(Alignment.BottomCenter)
+              .fillMaxWidth()
+              .then(if (useNavigationRail) Modifier.navigationBarsPadding() else Modifier)
+              .padding(bottom = effectiveBottomNavClearance + stickyHeightForCurrentTab + 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+          ) {
+            FloatingToastBanner(
+              message = undoEvent?.message ?: activeToast,
+              undoLabel = if (undoEvent != null) "بازگردانی" else null,
+              onUndo = if (undoEvent != null) viewModel::undoDelete else null,
+              onDismiss = {
+                if (undoEvent != null) viewModel.dismissUndo() else activeToast = null
+              }
+            )
+          }
+
+          if (!useNavigationRail) {
+            FloatingBottomNavigationBar(
+              currentTab = currentTab,
+              smsBadgeCount = smsQueue.size,
+              onSelectTab = viewModel::selectTab,
+              onFabClick = {
+                prefilledCalcAmount = null
+                viewModel.openNewEntrySheet(TransactionType.EXPENSE)
+              },
+              onHeightMeasured = { measuredBottomNavHeight = it },
+              modifier = Modifier.align(Alignment.BottomCenter)
+            )
+          }
+        }
+      }
     }
   }
 
@@ -398,6 +457,7 @@ fun HesabyarApp(viewModel: HesabyarViewModel) {
   if (showEntrySheet) {
     TransactionEntryBottomSheet(
       editingItem = editingTransaction,
+      defaultType = defaultEntryType,
       prefilledAmount = prefilledCalcAmount,
       defaultYear = selectedYearMonth.first,
       defaultMonth = selectedYearMonth.second,
@@ -408,6 +468,11 @@ fun HesabyarApp(viewModel: HesabyarViewModel) {
       onSave = { item ->
         prefilledCalcAmount = null
         viewModel.saveTransaction(item)
+      },
+      onDelete = { item ->
+        prefilledCalcAmount = null
+        viewModel.closeEntrySheet()
+        viewModel.deleteTransactionWithUndo(item)
       }
     )
   }
@@ -418,7 +483,7 @@ fun HesabyarApp(viewModel: HesabyarViewModel) {
       onUseAmount = { computedAmount ->
         viewModel.closeCalculator()
         prefilledCalcAmount = computedAmount
-        viewModel.openNewEntrySheet()
+        viewModel.openNewEntrySheet(TransactionType.EXPENSE)
       }
     )
   }

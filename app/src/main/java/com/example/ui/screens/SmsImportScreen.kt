@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,19 +68,18 @@ import com.example.model.TransactionType
 import com.example.ui.components.BentoCard
 import com.example.ui.components.EditorialTopBar
 import com.example.ui.components.SmsScanSkeletonCards
-import com.example.ui.theme.BrandIndigo
+import com.example.ui.theme.BrandIndigoDark
 import com.example.ui.theme.BrandIndigoTint
-import com.example.ui.theme.ExpenseRose
+import com.example.ui.theme.ExpenseRoseDark
 import com.example.ui.theme.ExpenseRoseTint
 import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.IncomeEmerald
+import com.example.ui.theme.IncomeEmeraldDark
 import com.example.ui.theme.IncomeEmeraldTint
 import com.example.ui.theme.Obsidian
 import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.WarningAmberDark
 import com.example.ui.theme.WarningAmberTint
 import com.example.ui.theme.rememberResponsiveMetrics
@@ -95,6 +95,7 @@ fun SmsImportScreen(
   isScanning: Boolean,
   lastScanStats: String?,
   queue: List<ParsedSmsItem>,
+  bottomOverlayClearance: Dp = 88.dp,
   onBack: () -> Unit,
   onRequestSmsPermission: () -> Unit,
   onScanInbox: () -> Unit,
@@ -108,6 +109,7 @@ fun SmsImportScreen(
   modifier: Modifier = Modifier
 ) {
   val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val effectiveBottomPadding = if (bottomOverlayClearance > 0.dp) bottomOverlayClearance + 16.dp else navBottomInset + 20.dp
 
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val metrics = rememberResponsiveMetrics(maxWidth)
@@ -118,19 +120,19 @@ fun SmsImportScreen(
       modifier = Modifier
         .fillMaxSize()
         .imePadding(),
-      contentPadding = PaddingValues(bottom = metrics.bottomNavClearance + navBottomInset),
+      contentPadding = PaddingValues(bottom = effectiveBottomPadding),
       verticalArrangement = Arrangement.spacedBy(metrics.cardGap)
     ) {
       item(key = "header") {
         EditorialTopBar(
           title = "پیامک بانکی",
-          leftIcon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-          leftContentDescription = stringResource(R.string.cd_back),
-          onLeftClick = onBack
+          startIcon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+          startContentDescription = stringResource(R.string.cd_back),
+          onStartClick = onBack
         )
       }
 
-      // Live Google Messages / SMS Inbox Reader Card
+      // Live Google Messages / SMS Inbox Reader Card with plain Persian permission rationale
       item(key = "reader") {
         BentoCard(modifier = Modifier.padding(horizontal = hPad), shape = RoundedCornerShape(24.dp)) {
           Column(modifier = Modifier.padding(cPad), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -148,17 +150,17 @@ fun SmsImportScreen(
                 Icon(
                   imageVector = Icons.Rounded.Sms,
                   contentDescription = null,
-                  tint = if (hasSmsPermission) IncomeEmerald else BrandIndigo,
+                  tint = if (hasSmsPermission) IncomeEmeraldDark else BrandIndigoDark,
                   modifier = Modifier.size(22.dp)
                 )
               }
-              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("خواندن پیامک‌های بانکی", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                 Text(
                   text = if (hasSmsPermission) {
                     lastScanStats ?: "آماده اسکن پیامک‌های واریز و برداشت"
                   } else {
-                    "برای تشخیص خودکار پیامک بانکی مجوز پیامک را فعال کنید"
+                    "حسابیار فقط پیامک‌های بانکی را روی گوشی شما بررسی می‌کند تا مبالغ واریز و برداشت را شناسایی کند و هیچ پیامکی به بیرون ارسال نمی‌شود."
                   },
                   style = MaterialTheme.typography.bodySmall,
                   color = TextSecondary
@@ -175,7 +177,7 @@ fun SmsImportScreen(
                 .testTag("sms_scan_inbox_button"),
               shape = RoundedCornerShape(14.dp),
               colors = ButtonDefaults.buttonColors(
-                containerColor = if (hasSmsPermission) Obsidian else BrandIndigo
+                containerColor = if (hasSmsPermission) Obsidian else BrandIndigoDark
               )
             ) {
               if (isScanning) {
@@ -224,7 +226,7 @@ fun SmsImportScreen(
                 color = TextPrimary
               )
               Text(
-                "همه مبالغ به صورت خودکار به ت تبدیل شده‌اند",
+                "همه مبالغ به صورت خودکار به تومان تبدیل شده‌اند",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
               )
@@ -232,7 +234,7 @@ fun SmsImportScreen(
             Button(
               onClick = onSaveAll,
               shape = RoundedCornerShape(12.dp),
-              colors = ButtonDefaults.buttonColors(containerColor = IncomeEmerald),
+              colors = ButtonDefaults.buttonColors(containerColor = IncomeEmeraldDark),
               modifier = Modifier
                 .heightIn(min = 48.dp)
                 .testTag("sms_save_all_button")
@@ -345,7 +347,7 @@ fun SmsImportScreen(
             .fillMaxWidth()
             .padding(horizontal = hPad),
           containerColor = WarningAmberTint,
-          borderColor = WarningAmber,
+          borderColor = WarningAmberDark.copy(alpha = 0.35f),
           borderWidth = 1.dp,
           shape = RoundedCornerShape(22.dp)
         ) {
@@ -356,9 +358,9 @@ fun SmsImportScreen(
           ) {
             Icon(Icons.Rounded.Security, contentDescription = null, tint = WarningAmberDark, modifier = Modifier.size(22.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-              Text("تبدیل قطعی ریال به تومان (ت)", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+              Text("تبدیل قطعی ریال به تومان", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
               Text(
-                text = "تمام مبالغ ریالی پیامک‌های بانکی به صورت خودکار بر ۱۰ تقسیم و به تومان (ت) ذخیره می‌شوند. اسکن پیامک روی حافظه گوشی انجام می‌شود و پیام‌های رمزنگاری‌شده RCS در دسترس اندروید نیستند.",
+                text = "تمام مبالغ ریالی پیامک‌های بانکی به صورت خودکار بر ۱۰ تقسیم و به تومان ذخیره می‌شوند. اسکن پیامک روی حافظه گوشی انجام می‌شود و پیام‌های رمزنگاری‌شده RCS در دسترس اندروید نیستند.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
                 lineHeight = 21.sp
@@ -382,8 +384,11 @@ private fun SmsReviewCard(
   modifier: Modifier = Modifier
 ) {
   val isIncome = item.type == TransactionType.INCOME
-  val accentColor = if (isIncome) IncomeEmerald else ExpenseRose
+  val accentColor = if (isIncome) IncomeEmeraldDark else ExpenseRoseDark
   val accentTint = if (isIncome) IncomeEmeraldTint else ExpenseRoseTint
+  val needsReview = item.category == ExpenseCategory.MISC ||
+    item.title.isBlank() ||
+    (!item.wasConvertedFromRial && item.amountToman < 10_000L)
 
   BentoCard(modifier = modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
     Column(modifier = Modifier.padding(cardPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -393,7 +398,7 @@ private fun SmsReviewCard(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Surface(
-          modifier = Modifier.heightIn(min = 42.dp),
+          modifier = Modifier.heightIn(min = 48.dp),
           shape = RoundedCornerShape(10.dp),
           color = accentTint,
           onClick = {
@@ -435,6 +440,29 @@ private fun SmsReviewCard(
         }
       }
 
+      if (needsReview) {
+        Surface(
+          modifier = Modifier.testTag("sms_needs_review_${item.localId}"),
+          shape = RoundedCornerShape(10.dp),
+          color = WarningAmberTint,
+          border = BorderStroke(1.dp, WarningAmberDark.copy(alpha = 0.3f))
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = WarningAmberDark, modifier = Modifier.size(16.dp))
+            Text(
+              text = "نیاز به بررسی: دسته‌بندی یا عنوان پیامک را کنترل کنید",
+              style = MaterialTheme.typography.labelSmall,
+              color = WarningAmberDark,
+              fontWeight = FontWeight.Bold
+            )
+          }
+        }
+      }
+
       Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -455,9 +483,9 @@ private fun SmsReviewCard(
           if (item.wasConvertedFromRial) {
             Surface(shape = RoundedCornerShape(8.dp), color = BrandIndigoTint) {
               Text(
-                "${CurrencyUtils.formatNumber(item.originalAmount)} ریال ← ت",
+                "${CurrencyUtils.formatNumber(item.originalAmount)} ریال ← تومان",
                 style = MaterialTheme.typography.labelSmall.tabular(),
-                color = BrandIndigo,
+                color = BrandIndigoDark,
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
               )
@@ -491,13 +519,13 @@ private fun SmsReviewCard(
       ) {
         item.category.suggestions.forEach { hint ->
           Surface(
-            modifier = Modifier.heightIn(min = 44.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
             shape = RoundedCornerShape(10.dp),
             color = item.category.tint,
             onClick = { onUpdate { it.copy(title = hint) } }
           ) {
             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-              Text(hint, style = MaterialTheme.typography.labelSmall, color = item.category.color, fontWeight = FontWeight.Bold, maxLines = 1)
+              Text(hint, style = MaterialTheme.typography.labelSmall, color = item.category.textColor, fontWeight = FontWeight.Bold, maxLines = 1)
             }
           }
         }
@@ -512,7 +540,7 @@ private fun SmsReviewCard(
         ExpenseCategory.entries.forEach { cat ->
           val selected = item.category == cat
           Surface(
-            modifier = Modifier.heightIn(min = 46.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
             shape = RoundedCornerShape(12.dp),
             color = if (selected) Obsidian else SurfaceSubtle,
             onClick = { onUpdate { it.copy(category = cat) } }
@@ -522,7 +550,7 @@ private fun SmsReviewCard(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-              Icon(cat.icon, contentDescription = null, tint = if (selected) Color.White else cat.color, modifier = Modifier.size(16.dp))
+              Icon(cat.icon, contentDescription = null, tint = if (selected) Color.White else cat.textColor, modifier = Modifier.size(16.dp))
               Text(cat.labelEn, style = MaterialTheme.typography.labelSmall, color = if (selected) Color.White else TextSecondary, maxLines = 1)
             }
           }

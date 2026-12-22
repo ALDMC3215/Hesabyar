@@ -9,12 +9,13 @@ import kotlin.math.roundToLong
 data class CalculatorResult(
   val value: Double?,
   val displayText: String,
-  val isError: Boolean = false
+  val isError: Boolean = false,
+  val asciiDisplayText: String = "0"
 )
 
 /**
  * Safe recursive-descent arithmetic parser supporting +, -, ×, ÷, decimals,
- * percentage-free clean fintech calculations with zero eval/reflection.
+ * and strict digit normalization for RTL/LTR Persian calculator UX.
  */
 object CalculatorEngine {
   private val operators = setOf('+', '-', '×', '÷', '*', '/')
@@ -29,7 +30,9 @@ object CalculatorEngine {
     .replace(",", "")
     .replace(" ", "")
 
-  fun appendToken(current: String, token: String): String {
+  fun appendToken(currentRaw: String, tokenRaw: String): String {
+    val current = CurrencyUtils.normalizeDigits(currentRaw)
+    val token = CurrencyUtils.normalizeDigits(tokenRaw)
     if (token.isEmpty()) return current
     val ch = token[0]
     if (token.length == 1 && isOperator(ch)) {
@@ -48,15 +51,19 @@ object CalculatorEngine {
       if (lastSegment.contains('.')) return current
       return if (lastSegment.isEmpty()) current + "0." else current + "."
     }
-    // Numeric token (including presets like 000)
-    if (current == "0" && token != ".") return token.trimStart('0').ifEmpty { "0" }
+    // Numeric token (including multi-zero presets like 00, 000)
+    if (current == "0" && token != ".") {
+      val trimmed = token.trimStart('0')
+      return trimmed.ifEmpty { "0" }
+    }
     return current + token
   }
 
   fun backspace(current: String): String = if (current.isNotEmpty()) current.dropLast(1) else ""
 
-  fun formatDisplayExpression(expr: String): String {
-    if (expr.isEmpty()) return "0"
+  fun formatDisplayExpression(exprRaw: String): String {
+    val expr = CurrencyUtils.normalizeDigits(exprRaw)
+    if (expr.isEmpty()) return CurrencyUtils.toPersianDigits("0")
     val sb = StringBuilder()
     var numBuffer = StringBuilder()
 
@@ -68,10 +75,10 @@ object CalculatorEngine {
         if (intPart != null) {
           sb.append(CurrencyUtils.formatNumber(intPart))
         } else {
-          sb.append(parts[0])
+          sb.append(CurrencyUtils.toPersianDigits(parts[0]))
         }
         if (parts.size > 1) {
-          sb.append('.').append(parts[1])
+          sb.append('.').append(CurrencyUtils.toPersianDigits(parts[1]))
         } else if (raw.endsWith('.')) {
           sb.append('.')
         }
@@ -97,7 +104,7 @@ object CalculatorEngine {
   }
 
   fun hasOperator(expr: String): Boolean {
-    val clean = normalizeOperators(expr)
+    val clean = normalizeOperators(CurrencyUtils.normalizeDigits(expr))
     if (clean.isEmpty()) return false
     val body = if (clean.startsWith('-')) clean.drop(1) else clean
     return body.any { it == '+' || it == '-' || it == '*' || it == '/' }
@@ -105,29 +112,32 @@ object CalculatorEngine {
 
   fun evaluate(expr: String): CalculatorResult {
     var clean = normalizeOperators(CurrencyUtils.normalizeDigits(expr))
-    if (clean.isEmpty()) return CalculatorResult(0.0, "0")
+    if (clean.isEmpty()) return CalculatorResult(0.0, "۰", asciiDisplayText = "0")
     // Strip trailing operator for smooth live preview
     while (clean.isNotEmpty() && isOperator(clean.last())) {
       clean = clean.dropLast(1)
     }
-    if (clean.isEmpty()) return CalculatorResult(0.0, "0")
+    if (clean.isEmpty()) return CalculatorResult(0.0, "۰", asciiDisplayText = "0")
 
     return try {
       val parser = ExprParser(clean)
       val value = parser.parseExpression()
       if (!value.isFinite() || value.isNaN()) {
-        CalculatorResult(null, "خطا", isError = true)
+        CalculatorResult(null, "خطا", isError = true, asciiDisplayText = "")
       } else {
-        val formatted = if (abs(value - value.roundToLong()) < 1e-6) {
+        val isInt = abs(value - value.roundToLong()) < 1e-6
+        val asciiFormatted = if (isInt) {
           val asLong = value.roundToLong()
-          (if (asLong < 0) "-" else "") + CurrencyUtils.formatNumber(asLong)
+          (if (asLong < 0) "-" else "") + CurrencyUtils.formatNumberAscii(asLong)
         } else {
           numberFmt.format(value)
         }
-        CalculatorResult(value, formatted)
+        val persianFormatted = CurrencyUtils.toPersianDigits(asciiFormatted)
+        val rawAscii = asciiFormatted.replace(",", "")
+        CalculatorResult(value, persianFormatted, asciiDisplayText = rawAscii)
       }
     } catch (_: Exception) {
-      CalculatorResult(null, "خطا", isError = true)
+      CalculatorResult(null, "خطا", isError = true, asciiDisplayText = "")
     }
   }
 

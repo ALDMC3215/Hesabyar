@@ -2,7 +2,6 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,17 +21,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.FilterListOff
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TableRows
 import androidx.compose.material.icons.rounded.ViewAgenda
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -52,10 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -69,19 +78,21 @@ import com.example.ui.components.CategoryIconBadge
 import com.example.ui.components.CircularHeaderButton
 import com.example.ui.components.EditorialTopBar
 import com.example.ui.components.LedgerSkeletonList
-import com.example.ui.theme.BrandIndigo
+import com.example.ui.theme.BrandIndigoDark
 import com.example.ui.theme.BrandIndigoTint
-import com.example.ui.theme.ExpenseRose
+import com.example.ui.theme.ExpenseRoseDark
 import com.example.ui.theme.ExpenseRoseTint
 import com.example.ui.theme.HairlineBorder
-import com.example.ui.theme.IncomeEmerald
+import com.example.ui.theme.IncomeEmeraldDark
 import com.example.ui.theme.IncomeEmeraldTint
 import com.example.ui.theme.Obsidian
+import com.example.ui.theme.RoseOnDark
 import com.example.ui.theme.SurfaceSubtle
 import com.example.ui.theme.SurfaceWhite
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.UndoTealOnDark
 import com.example.ui.theme.rememberResponsiveMetrics
 import com.example.ui.theme.tabular
 import com.example.util.CurrencyUtils
@@ -95,6 +106,8 @@ fun TransactionsScreen(
   isLoading: Boolean,
   selectedYear: Int,
   selectedMonth: Int,
+  bottomNavHeight: Dp = 88.dp,
+  onStickySummaryMeasured: (Dp) -> Unit = {},
   onBack: () -> Unit,
   onOpenCalendarPicker: () -> Unit,
   onClearDayFilter: () -> Unit,
@@ -102,12 +115,22 @@ fun TransactionsScreen(
   onTypeFilterChange: (TypeFilter) -> Unit,
   onCategoryFilterChange: (ExpenseCategory?) -> Unit,
   onToggleMonthFilter: () -> Unit,
+  onResetFilters: () -> Unit = {},
   onViewModeChange: (LedgerViewMode) -> Unit,
   onEdit: (TransactionItem) -> Unit,
   onDelete: (TransactionItem) -> Unit,
   modifier: Modifier = Modifier
 ) {
   var showCategoryMenu by remember { mutableStateOf(false) }
+  val density = LocalDensity.current
+
+  val hasActiveFilters = remember(filterState) {
+    filterState.searchQuery.isNotBlank() ||
+      filterState.typeFilter != TypeFilter.ALL ||
+      filterState.selectedCategory != null ||
+      filterState.filterByDay != null ||
+      !filterState.filterBySelectedMonth
+  }
 
   // Single-pass summary & date grouping for low GC overhead at 120Hz
   val ledgerStats = remember(transactions) {
@@ -130,19 +153,20 @@ fun TransactionsScreen(
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val metrics = rememberResponsiveMetrics(maxWidth)
     val hPad = metrics.screenPadding
+    val isWideScreen = maxWidth >= 600.dp
 
     Column(modifier = Modifier.fillMaxSize()) {
       EditorialTopBar(
         title = "تراکنش‌ها",
-        leftIcon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-        leftContentDescription = stringResource(R.string.cd_back),
-        onLeftClick = onBack,
+        startIcon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+        startContentDescription = stringResource(R.string.cd_back),
+        onStartClick = onBack,
         trailingActions = {
           CircularHeaderButton(
             icon = Icons.Rounded.CalendarMonth,
             contentDescription = "انتخاب تاریخ",
             onClick = onOpenCalendarPicker,
-            tint = BrandIndigo
+            tint = BrandIndigoDark
           )
           CircularHeaderButton(
             icon = if (filterState.viewMode == LedgerViewMode.LIST) Icons.Rounded.TableRows else Icons.Rounded.ViewAgenda,
@@ -246,7 +270,7 @@ fun TransactionsScreen(
               .testTag("filter_category_chip"),
             shape = RoundedCornerShape(12.dp),
             color = if (catSelected) BrandIndigoTint else SurfaceWhite,
-            border = BorderStroke(1.dp, if (catSelected) BrandIndigo else HairlineBorder),
+            border = BorderStroke(1.dp, if (catSelected) BrandIndigoDark else HairlineBorder),
             onClick = { showCategoryMenu = true }
           ) {
             Row(
@@ -257,13 +281,13 @@ fun TransactionsScreen(
               Icon(
                 imageVector = filterState.selectedCategory?.icon ?: Icons.Rounded.FilterList,
                 contentDescription = null,
-                tint = if (catSelected) BrandIndigo else TextSecondary,
+                tint = if (catSelected) BrandIndigoDark else TextSecondary,
                 modifier = Modifier.size(17.dp)
               )
               Text(
                 text = filterState.selectedCategory?.labelEn ?: "همه دسته‌ها",
                 style = MaterialTheme.typography.labelMedium,
-                color = if (catSelected) BrandIndigo else TextSecondary,
+                color = if (catSelected) BrandIndigoDark else TextSecondary,
                 maxLines = 1
               )
             }
@@ -274,12 +298,12 @@ fun TransactionsScreen(
             containerColor = SurfaceWhite
           ) {
             DropdownMenuItem(
-              text = { Text("همه دسته‌ها", style = MaterialTheme.typography.bodyMedium) },
+              text = { Text("همه دسته‌ها", style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
               onClick = { onCategoryFilterChange(null); showCategoryMenu = false }
             )
             ExpenseCategory.entries.forEach { cat ->
               DropdownMenuItem(
-                leadingIcon = { Icon(cat.icon, contentDescription = null, tint = cat.color, modifier = Modifier.size(18.dp)) },
+                leadingIcon = { Icon(cat.icon, contentDescription = null, tint = cat.textColor, modifier = Modifier.size(18.dp)) },
                 text = { Text(cat.labelEn, style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
                 onClick = { onCategoryFilterChange(cat); showCategoryMenu = false }
               )
@@ -315,7 +339,7 @@ fun TransactionsScreen(
               .testTag("filter_month_scope_chip"),
             shape = RoundedCornerShape(12.dp),
             color = if (!filterState.filterBySelectedMonth) BrandIndigoTint else SurfaceWhite,
-            border = BorderStroke(1.dp, if (!filterState.filterBySelectedMonth) BrandIndigo else HairlineBorder),
+            border = BorderStroke(1.dp, if (!filterState.filterBySelectedMonth) BrandIndigoDark else HairlineBorder),
             onClick = onToggleMonthFilter
           ) {
             Row(
@@ -326,15 +350,36 @@ fun TransactionsScreen(
               Icon(
                 imageVector = Icons.Rounded.CalendarMonth,
                 contentDescription = null,
-                tint = if (!filterState.filterBySelectedMonth) BrandIndigo else TextSecondary,
+                tint = if (!filterState.filterBySelectedMonth) BrandIndigoDark else TextSecondary,
                 modifier = Modifier.size(17.dp)
               )
               Text(
                 text = if (filterState.filterBySelectedMonth) monthLabel else "همه ماه‌ها",
                 style = MaterialTheme.typography.labelMedium,
-                color = if (!filterState.filterBySelectedMonth) BrandIndigo else TextSecondary,
+                color = if (!filterState.filterBySelectedMonth) BrandIndigoDark else TextSecondary,
                 maxLines = 1
               )
+            }
+          }
+        }
+
+        if (hasActiveFilters) {
+          Surface(
+            modifier = Modifier
+              .heightIn(min = 48.dp)
+              .testTag("ledger_reset_filters"),
+            shape = RoundedCornerShape(12.dp),
+            color = ExpenseRoseTint,
+            border = BorderStroke(1.dp, ExpenseRoseDark.copy(alpha = 0.28f)),
+            onClick = onResetFilters
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+              Icon(Icons.Rounded.FilterListOff, contentDescription = null, tint = ExpenseRoseDark, modifier = Modifier.size(16.dp))
+              Text("پاک کردن فیلترها", style = MaterialTheme.typography.labelMedium, color = ExpenseRoseDark, fontWeight = FontWeight.Bold, maxLines = 1)
             }
           }
         }
@@ -350,7 +395,11 @@ fun TransactionsScreen(
         }
         transactions.isEmpty() -> {
           Box(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = hPad),
+            modifier = Modifier
+              .weight(1f)
+              .fillMaxWidth()
+              .verticalScroll(rememberScrollState())
+              .padding(horizontal = hPad, vertical = 12.dp),
             contentAlignment = Alignment.Center
           ) {
             BentoCard(shape = RoundedCornerShape(24.dp)) {
@@ -363,16 +412,35 @@ fun TransactionsScreen(
                 Text("تراکنشی پیدا نشد", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                  "فیلترها را تغییر دهید یا با دکمه + تراکنش جدید ثبت کنید.",
+                  text = if (hasActiveFilters) {
+                    "تراکنشی با فیلترهای فعلی مطابقت ندارد."
+                  } else {
+                    "برای این ماه تراکنشی ثبت نشده است. با دکمه + اولین تراکنش را ثبت کنید."
+                  },
                   style = MaterialTheme.typography.bodySmall,
                   color = TextSecondary
                 )
+                if (hasActiveFilters) {
+                  Spacer(modifier = Modifier.height(14.dp))
+                  Button(
+                    onClick = onResetFilters,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Obsidian),
+                    modifier = Modifier
+                      .heightIn(min = 48.dp)
+                      .testTag("ledger_empty_reset_filters")
+                  ) {
+                    Icon(Icons.Rounded.FilterListOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("پاک کردن فیلترها", style = MaterialTheme.typography.labelLarge)
+                  }
+                }
               }
             }
           }
         }
-        filterState.viewMode == LedgerViewMode.TABLE -> {
-          // True virtualized LazyColumn table rows with proportional weights (never clips on 360dp–411dp)
+        filterState.viewMode == LedgerViewMode.TABLE && isWideScreen -> {
+          // Spacious multi-column table exclusively on wide layouts (>= 600dp)
           LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = hPad, end = hPad, bottom = 12.dp)
@@ -387,14 +455,15 @@ fun TransactionsScreen(
                 Row(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                  Text("تاریخ", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.weight(0.22f), maxLines = 1)
-                  Text("عنوان / دسته", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.weight(0.42f), maxLines = 1)
-                  Text("مبلغ (ت)", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.weight(0.26f), maxLines = 1)
-                  Box(modifier = Modifier.size(40.dp))
+                  Text("تاریخ", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.weight(0.18f), maxLines = 1)
+                  Text("عنوان", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.weight(0.32f), maxLines = 1)
+                  Text("دسته‌بندی", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.weight(0.18f), maxLines = 1)
+                  Text("مبلغ (ت)", style = MaterialTheme.typography.labelSmall, color = TextSecondary, modifier = Modifier.weight(0.24f), maxLines = 1)
+                  Box(modifier = Modifier.size(48.dp))
                 }
               }
             }
@@ -410,56 +479,106 @@ fun TransactionsScreen(
                     modifier = Modifier
                       .fillMaxWidth()
                       .heightIn(min = 58.dp)
-                      .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                      .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                   ) {
                     Text(
                       JalaliCalendar.formatDayShortFa(item.jalaliYear, item.jalaliMonth, item.jalaliDay),
                       style = MaterialTheme.typography.labelSmall.tabular(),
                       color = TextSecondary,
                       maxLines = 1,
-                      modifier = Modifier.weight(0.22f)
+                      modifier = Modifier.weight(0.18f)
                     )
-                    Column(modifier = Modifier.weight(0.42f)) {
-                      Text(
-                        item.title,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                      )
-                      Text(
-                        item.category.labelEn,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        color = item.category.color,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                      )
-                    }
                     Text(
-                      "${CurrencyUtils.formatCompactToman(if (isIncome) item.amountToman else -item.amountToman)} ت",
+                      item.title,
+                      style = MaterialTheme.typography.labelMedium,
+                      color = TextPrimary,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(0.32f)
+                    )
+                    Text(
+                      item.category.labelEn,
+                      style = MaterialTheme.typography.labelSmall,
+                      color = item.category.textColor,
+                      maxLines = 1,
+                      modifier = Modifier.weight(0.18f)
+                    )
+                    Text(
+                      CurrencyUtils.formatSignedToman(item.amountToman, isIncome, showUnit = true),
                       style = MaterialTheme.typography.labelMedium.tabular(),
                       fontWeight = FontWeight.Bold,
-                      color = if (isIncome) IncomeEmerald else ExpenseRose,
-                      modifier = Modifier.weight(0.26f),
+                      color = if (isIncome) IncomeEmeraldDark else ExpenseRoseDark,
+                      modifier = Modifier.weight(0.24f),
+                      maxLines = 1
+                    )
+                    TransactionRowMenuButton(
+                      item = item,
+                      onEdit = { onEdit(item) },
+                      onDelete = { onDelete(item) }
+                    )
+                  }
+                  HorizontalDivider(color = HairlineBorder)
+                }
+              }
+            }
+          }
+        }
+        filterState.viewMode == LedgerViewMode.TABLE -> {
+          // On mobile (< 600dp), avoid squeezing 4 columns: render compact two-line ledger table cards
+          LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(start = hPad, end = hPad, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            items(transactions, key = { it.id }) { item ->
+              val isIncome = item.type == TransactionType.INCOME
+              BentoCard(shape = RoundedCornerShape(16.dp), onClick = { onEdit(item) }) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                      text = item.title,
+                      style = MaterialTheme.typography.labelLarge,
+                      color = TextPrimary,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis
                     )
-                    IconButton(
-                      onClick = { onDelete(item) },
-                      modifier = Modifier.testTag("table_delete_${item.id}")
-                    ) {
-                      Icon(
-                        Icons.Rounded.DeleteOutline,
-                        contentDescription = stringResource(R.string.cd_delete),
-                        tint = ExpenseRose,
-                        modifier = Modifier.size(18.dp)
-                      )
-                    }
+                    Text(
+                      text = "${JalaliCalendar.formatDayShortFa(item.jalaliYear, item.jalaliMonth, item.jalaliDay)} · ${item.category.labelEn}",
+                      style = MaterialTheme.typography.labelSmall.tabular(),
+                      color = TextSecondary,
+                      maxLines = 1
+                    )
                   }
-                  HorizontalDivider(color = HairlineBorder)
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                  ) {
+                    Icon(
+                      imageVector = if (isIncome) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                      contentDescription = item.type.labelEn,
+                      tint = if (isIncome) IncomeEmeraldDark else ExpenseRoseDark,
+                      modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                      text = CurrencyUtils.formatSignedToman(item.amountToman, isIncome, showUnit = true),
+                      style = MaterialTheme.typography.labelLarge.tabular(),
+                      color = if (isIncome) IncomeEmeraldDark else ExpenseRoseDark,
+                      maxLines = 1
+                    )
+                  }
+                  TransactionRowMenuButton(
+                    item = item,
+                    onEdit = { onEdit(item) },
+                    onDelete = { onDelete(item) }
+                  )
                 }
               }
             }
@@ -469,7 +588,7 @@ fun TransactionsScreen(
           LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = hPad, end = hPad, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
           ) {
             groupedByDate.forEach { (dateKey, dayItems) ->
               val sample = dayItems.first()
@@ -498,7 +617,7 @@ fun TransactionsScreen(
                     Text(
                       CurrencyUtils.formatSignedToman(dayNet, dayNet >= 0L, showUnit = true),
                       style = MaterialTheme.typography.labelSmall.tabular(),
-                      color = if (dayNet >= 0L) IncomeEmerald else ExpenseRose,
+                      color = if (dayNet >= 0L) IncomeEmeraldDark else ExpenseRoseDark,
                       maxLines = 1,
                       modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                     )
@@ -513,46 +632,58 @@ fun TransactionsScreen(
         }
       }
 
-      // Sticky summary bar cleanly cleared above floating bottom nav bar
-      Surface(
+      // Sticky summary bar measured dynamically so bottom nav & floating toast never overlap
+      Box(
         modifier = Modifier
           .fillMaxWidth()
-          .navigationBarsPadding()
+          .onSizeChanged { size ->
+            onStickySummaryMeasured(with(density) { size.height.toDp() })
+          }
+          .then(if (bottomNavHeight == 0.dp) Modifier.navigationBarsPadding() else Modifier)
           .padding(horizontal = hPad)
-          .padding(top = 6.dp, bottom = metrics.stickyBarClearance),
-        shape = RoundedCornerShape(18.dp),
-        color = Obsidian
+          .padding(top = 6.dp, bottom = if (bottomNavHeight > 0.dp) bottomNavHeight + 4.dp else 12.dp)
       ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(18.dp),
+          color = Obsidian
         ) {
-          Text(
-            "${CurrencyUtils.toPersianDigits(transactions.size.toString())} تراکنش",
-            style = MaterialTheme.typography.labelLarge.tabular(),
-            color = Color.White.copy(alpha = 0.85f),
-            maxLines = 1
-          )
-          Spacer(modifier = Modifier.width(12.dp))
-          Text(
-            "خالص: ${CurrencyUtils.formatSignedToman(filteredNet, filteredNet >= 0L, showUnit = true)}",
-            style = MaterialTheme.typography.labelLarge.tabular(),
-            color = if (filteredNet >= 0L) Color(0xFF5EEAD4) else Color(0xFFFDA4AF),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp, vertical = 13.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              "${CurrencyUtils.toPersianDigits(transactions.size.toString())} تراکنش",
+              style = MaterialTheme.typography.labelLarge.tabular(),
+              color = Color.White.copy(alpha = 0.88f),
+              maxLines = 1
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+              Icon(
+                imageVector = if (filteredNet >= 0L) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                contentDescription = null,
+                tint = if (filteredNet >= 0L) UndoTealOnDark else RoseOnDark,
+                modifier = Modifier.size(16.dp)
+              )
+              Text(
+                "خالص: ${CurrencyUtils.formatSignedToman(filteredNet, filteredNet >= 0L, showUnit = true)}",
+                style = MaterialTheme.typography.labelLarge.tabular(),
+                color = if (filteredNet >= 0L) UndoTealOnDark else RoseOnDark,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
         }
       }
     }
   }
 }
 
-/**
- * Two-row spacious ledger card: never squishes titles against action icons on Galaxy A52s 5G or smaller phones.
- */
 @Composable
 private fun LedgerItemCard(
   item: TransactionItem,
@@ -561,103 +692,123 @@ private fun LedgerItemCard(
 ) {
   val isIncome = item.type == TransactionType.INCOME
   BentoCard(shape = RoundedCornerShape(20.dp), onClick = onEdit) {
-    Column(
+    Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(start = 16.dp, end = 10.dp, top = 14.dp, bottom = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
+        .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-      Row(
-        modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-      ) {
-        CategoryIconBadge(category = item.category, size = 42.dp, iconSize = 20.dp)
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-          ) {
-            Text(
-              item.title,
-              style = MaterialTheme.typography.titleSmall,
-              color = TextPrimary,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f, fill = false)
-            )
-            if (item.source == "sms") {
-              Box(
-                modifier = Modifier
-                  .clip(RoundedCornerShape(6.dp))
-                  .background(BrandIndigoTint)
-                  .padding(horizontal = 6.dp, vertical = 2.dp)
-              ) {
-                Text("پیامک", fontSize = 10.sp, color = BrandIndigo, fontWeight = FontWeight.Bold)
-              }
+      CategoryIconBadge(category = item.category, size = 42.dp, iconSize = 20.dp)
+
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          Text(
+            item.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+          )
+          if (item.source == "sms") {
+            Box(
+              modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(BrandIndigoTint)
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+              Text("پیامک", fontSize = 10.sp, color = BrandIndigoDark, fontWeight = FontWeight.Bold)
             }
           }
-          Text(
-            buildString {
-              append(item.category.labelEn)
-              if (item.timeText.isNotEmpty()) append(" · ${CurrencyUtils.toPersianDigits(item.timeText)}")
-              if (item.note.isNotEmpty()) append(" · ${item.note}")
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
         }
         Text(
-          CurrencyUtils.formatSignedToman(item.amountToman, isIncome, showUnit = true),
-          style = MaterialTheme.typography.labelLarge.tabular(),
-          color = if (isIncome) IncomeEmerald else TextPrimary,
-          maxLines = 1
+          buildString {
+            append(item.category.labelEn)
+            if (item.timeText.isNotEmpty()) append(" · ${CurrencyUtils.toPersianDigits(item.timeText)}")
+            if (item.note.isNotEmpty()) append(" · ${item.note}")
+          },
+          style = MaterialTheme.typography.bodySmall,
+          color = TextSecondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
         )
       }
 
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Surface(
-          modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag("txn_edit_${item.id}"),
-          shape = RoundedCornerShape(10.dp),
-          color = BrandIndigoTint.copy(alpha = 0.7f),
-          onClick = onEdit
+      Column(horizontalAlignment = Alignment.End) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.cd_edit), tint = BrandIndigo, modifier = Modifier.size(16.dp))
-            Text("ویرایش", style = MaterialTheme.typography.labelSmall, color = BrandIndigo, fontWeight = FontWeight.Bold)
-          }
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Surface(
-          modifier = Modifier
-            .heightIn(min = 48.dp)
-            .testTag("txn_delete_${item.id}"),
-          shape = RoundedCornerShape(10.dp),
-          color = ExpenseRoseTint.copy(alpha = 0.8f),
-          onClick = onDelete
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.cd_delete), tint = ExpenseRose, modifier = Modifier.size(16.dp))
-            Text("حذف", style = MaterialTheme.typography.labelSmall, color = ExpenseRose, fontWeight = FontWeight.Bold)
-          }
+          Icon(
+            imageVector = if (isIncome) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+            contentDescription = item.type.labelEn,
+            tint = if (isIncome) IncomeEmeraldDark else ExpenseRoseDark,
+            modifier = Modifier.size(14.dp)
+          )
+          Text(
+            CurrencyUtils.formatSignedToman(item.amountToman, isIncome, showUnit = true),
+            style = MaterialTheme.typography.labelLarge.tabular(),
+            color = if (isIncome) IncomeEmeraldDark else TextPrimary,
+            maxLines = 1
+          )
         }
       }
+
+      TransactionRowMenuButton(
+        item = item,
+        onEdit = onEdit,
+        onDelete = onDelete
+      )
+    }
+  }
+}
+
+@Composable
+private fun TransactionRowMenuButton(
+  item: TransactionItem,
+  onEdit: () -> Unit,
+  onDelete: () -> Unit
+) {
+  var expanded by remember { mutableStateOf(false) }
+  Box {
+    IconButton(
+      onClick = { expanded = true },
+      modifier = Modifier.testTag("txn_menu_${item.id}")
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.MoreVert,
+        contentDescription = "گزینه‌های تراکنش",
+        tint = TextSecondary,
+        modifier = Modifier.size(20.dp)
+      )
+    }
+    DropdownMenu(
+      expanded = expanded,
+      onDismissRequest = { expanded = false },
+      containerColor = SurfaceWhite
+    ) {
+      DropdownMenuItem(
+        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, tint = BrandIndigoDark, modifier = Modifier.size(18.dp)) },
+        text = { Text("ویرایش", style = MaterialTheme.typography.bodyMedium, color = TextPrimary) },
+        modifier = Modifier.testTag("txn_edit_${item.id}"),
+        onClick = {
+          expanded = false
+          onEdit()
+        }
+      )
+      DropdownMenuItem(
+        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = ExpenseRoseDark, modifier = Modifier.size(18.dp)) },
+        text = { Text("حذف", style = MaterialTheme.typography.bodyMedium, color = ExpenseRoseDark) },
+        modifier = Modifier.testTag("txn_delete_${item.id}"),
+        onClick = {
+          expanded = false
+          onDelete()
+        }
+      )
     }
   }
 }

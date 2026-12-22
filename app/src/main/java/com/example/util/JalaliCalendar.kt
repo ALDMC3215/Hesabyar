@@ -1,6 +1,7 @@
 package com.example.util
 
 import java.util.Calendar
+import java.util.GregorianCalendar
 
 data class GregorianDate(
   val year: Int,
@@ -124,6 +125,35 @@ object JalaliCalendar {
 
   fun nextMonth(year: Int, month: Int): Pair<Int, Int> =
     if (month >= 12) (year + 1) to 1 else year to (month + 1)
+
+  /**
+   * Returns the Persian weekday index (0 = شنبه / ش .. 6 = جمعه / ج) for the 1st day of the given Jalali month.
+   */
+  fun firstDayOfWeekIndex(year: Int, month: Int): Int {
+    val g = jalaliToGregorian(year, month, 1)
+    val cal = GregorianCalendar(g.year, g.month - 1, g.day)
+    return cal.get(Calendar.DAY_OF_WEEK) % 7
+  }
+
+  /**
+   * Builds a 7-column RTL-ready Jalali month matrix padded with leading and trailing nulls.
+   */
+  fun buildMonthGrid(year: Int, month: Int): List<List<Int?>> {
+    val leading = firstDayOfWeekIndex(year, month)
+    val totalDays = daysInMonth(year, month)
+    val cells = buildList<Int?> {
+      repeat(leading) { add(null) }
+      for (d in 1..totalDays) add(d)
+      val remainder = size % 7
+      if (remainder != 0) repeat(7 - remainder) { add(null) }
+    }
+    return cells.chunked(7)
+  }
+
+  fun isAfter(a: JalaliDate, b: JalaliDate): Boolean =
+    a.year > b.year ||
+      (a.year == b.year && a.month > b.month) ||
+      (a.year == b.year && a.month == b.month && a.day > b.day)
 
   fun formatMonthHeaderFa(year: Int, month: Int): String =
     "${monthNameFa(month)} ${CurrencyUtils.toPersianDigits(year.toString())}"

@@ -127,6 +127,9 @@ class HesabyarViewModel(application: Application) : AndroidViewModel(application
   private val _showEntrySheet = MutableStateFlow(false)
   val showEntrySheet: StateFlow<Boolean> = _showEntrySheet.asStateFlow()
 
+  private val _defaultEntryType = MutableStateFlow(TransactionType.EXPENSE)
+  val defaultEntryType: StateFlow<TransactionType> = _defaultEntryType.asStateFlow()
+
   private val _editingTransaction = MutableStateFlow<TransactionItem?>(null)
   val editingTransaction: StateFlow<TransactionItem?> = _editingTransaction.asStateFlow()
 
@@ -392,12 +395,14 @@ class HesabyarViewModel(application: Application) : AndroidViewModel(application
     _ledgerFilter.value = _ledgerFilter.value.copy(filterByDay = null)
   }
 
-  fun openNewEntrySheet() {
+  fun openNewEntrySheet(type: TransactionType = TransactionType.EXPENSE) {
+    _defaultEntryType.value = type
     _editingTransaction.value = null
     _showEntrySheet.value = true
   }
 
   fun openEditEntrySheet(item: TransactionItem) {
+    _defaultEntryType.value = item.type
     _editingTransaction.value = item
     _showEntrySheet.value = true
   }
@@ -483,6 +488,20 @@ class HesabyarViewModel(application: Application) : AndroidViewModel(application
     _currentTab.value = AppTab.TRANSACTIONS
   }
 
+  fun openTransactionsFiltered(typeFilter: TypeFilter) {
+    _ledgerFilter.value = _ledgerFilter.value.copy(
+      typeFilter = typeFilter,
+      selectedCategory = null,
+      filterBySelectedMonth = true,
+      filterByDay = null
+    )
+    _currentTab.value = AppTab.TRANSACTIONS
+  }
+
+  fun resetLedgerFilters() {
+    _ledgerFilter.value = LedgerFilterState(viewMode = _ledgerFilter.value.viewMode)
+  }
+
   // SMS Permission & Google Messages Inbox Scanning
   fun onSmsPermissionResult(granted: Boolean, context: Context) {
     _smsPermissionGranted.value = granted
@@ -509,7 +528,7 @@ class HesabyarViewModel(application: Application) : AndroidViewModel(application
         _toastMessage.tryEmit("پیامک بانکی جدیدی پیدا نشد")
       } else {
         _smsQueue.value = result.items
-        _lastScanStats.value = "${CurrencyUtils.toPersianDigits(result.items.size.toString())} پیامک بانکی از ${CurrencyUtils.toPersianDigits(result.totalScanned.toString())} پیامک (تبدیل به ت)"
+        _lastScanStats.value = "${CurrencyUtils.toPersianDigits(result.items.size.toString())} پیامک بانکی از ${CurrencyUtils.toPersianDigits(result.totalScanned.toString())} پیامک (تبدیل به تومان)"
         _toastMessage.tryEmit("${CurrencyUtils.toPersianDigits(result.items.size.toString())} پیامک بانکی خوانده شد")
       }
     }
@@ -540,7 +559,7 @@ class HesabyarViewModel(application: Application) : AndroidViewModel(application
         _toastMessage.tryEmit("تراکنش معتبری در متن پیدا نشد")
       } else {
         _smsQueue.value = parsed
-        _lastScanStats.value = "${CurrencyUtils.toPersianDigits(parsed.size.toString())} پیامک پردازش شد (تبدیل خودکار به ت)"
+        _lastScanStats.value = "${CurrencyUtils.toPersianDigits(parsed.size.toString())} پیامک پردازش شد (تبدیل خودکار به تومان)"
         _toastMessage.tryEmit("${CurrencyUtils.toPersianDigits(parsed.size.toString())} تراکنش شناسایی شد")
       }
     }

@@ -13,6 +13,14 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.ui.theme.BrandIndigoDark
+import com.example.ui.theme.CategoryFoodText
+import com.example.ui.theme.CategoryMiscText
+import com.example.ui.theme.CategoryReceivableText
+import com.example.ui.theme.CategorySubscriptionText
+import com.example.ui.theme.ExpenseRoseDark
+import com.example.ui.theme.IncomeEmeraldDark
+import com.example.ui.theme.WarningAmberDark
 
 enum class TransactionType(val labelEn: String) {
   EXPENSE("برداشت"),
@@ -25,6 +33,7 @@ enum class ExpenseCategory(
   val shortLabel: String,
   val icon: ImageVector,
   val color: Color,
+  val textColor: Color,
   val tint: Color,
   val defaultType: TransactionType,
   val suggestions: List<String>
@@ -35,6 +44,7 @@ enum class ExpenseCategory(
     shortLabel = "رفت‌وآمد",
     icon = Icons.Rounded.DirectionsCar,
     color = Color(0xFF6D6BF7),
+    textColor = BrandIndigoDark,
     tint = Color(0xFFEFEEFE),
     defaultType = TransactionType.EXPENSE,
     suggestions = listOf("اسنپ", "رفت‌وآمد", "مترو", "بنزین", "تاکسی")
@@ -45,6 +55,7 @@ enum class ExpenseCategory(
     shortLabel = "خوراک",
     icon = Icons.Rounded.Restaurant,
     color = Color(0xFFE85CA9),
+    textColor = CategoryFoodText,
     tint = Color(0xFFFDF2F8),
     defaultType = TransactionType.EXPENSE,
     suggestions = listOf("ناهار", "قهوه", "اسنپ‌فود", "شام", "صبحانه")
@@ -55,6 +66,7 @@ enum class ExpenseCategory(
     shortLabel = "خرید",
     icon = Icons.Rounded.ShoppingBag,
     color = Color(0xFFEA4C5E),
+    textColor = ExpenseRoseDark,
     tint = Color(0xFFFEF0F1),
     defaultType = TransactionType.EXPENSE,
     suggestions = listOf("سوپرمارکت", "لوازم منزل", "پوشاک", "میوه و سبزی", "خرید اینترنتی")
@@ -65,6 +77,7 @@ enum class ExpenseCategory(
     shortLabel = "اشتراک",
     icon = Icons.Rounded.Wifi,
     color = Color(0xFF3B82F6),
+    textColor = CategorySubscriptionText,
     tint = Color(0xFFEFF6FF),
     defaultType = TransactionType.EXPENSE,
     suggestions = listOf("بسته اینترنت", "شارژ موبایل", "اشتراک موسیقی", "فضای ابری")
@@ -75,6 +88,7 @@ enum class ExpenseCategory(
     shortLabel = "سلامت",
     icon = Icons.Rounded.MedicalServices,
     color = Color(0xFF0D9F8B),
+    textColor = IncomeEmeraldDark,
     tint = Color(0xFFE8F7F4),
     defaultType = TransactionType.EXPENSE,
     suggestions = listOf("داروخانه", "ویزیت پزشک", "آزمایشگاه", "باشگاه")
@@ -85,6 +99,7 @@ enum class ExpenseCategory(
     shortLabel = "قبض",
     icon = Icons.Rounded.ReceiptLong,
     color = Color(0xFFF28B20),
+    textColor = WarningAmberDark,
     tint = Color(0xFFFFF4E8),
     defaultType = TransactionType.EXPENSE,
     suggestions = listOf("قبض برق", "قبض آب", "قبض گاز", "شارژ ساختمان", "قبض تلفن")
@@ -95,6 +110,7 @@ enum class ExpenseCategory(
     shortLabel = "درآمد",
     icon = Icons.Rounded.AccountBalanceWallet,
     color = Color(0xFF0D9F8B),
+    textColor = IncomeEmeraldDark,
     tint = Color(0xFFE8F7F4),
     defaultType = TransactionType.INCOME,
     suggestions = listOf("حقوق ماهانه", "پروژه آزاد", "پاداش", "سود سپرده")
@@ -105,6 +121,7 @@ enum class ExpenseCategory(
     shortLabel = "طلب",
     icon = Icons.Rounded.Handshake,
     color = Color(0xFFF59E0B),
+    textColor = CategoryReceivableText,
     tint = Color(0xFFFFFBEB),
     defaultType = TransactionType.INCOME,
     suggestions = listOf("تسویه دنگ", "بازگشت قرض", "بازپرداخت", "واریز دوست")
@@ -115,6 +132,7 @@ enum class ExpenseCategory(
     shortLabel = "متفرقه",
     icon = Icons.Rounded.Category,
     color = Color(0xFF6B7280),
+    textColor = CategoryMiscText,
     tint = Color(0xFFF0F1F4),
     defaultType = TransactionType.EXPENSE,
     suggestions = listOf("هدیه", "تعمیرات", "کارمزد بانکی", "سایر")

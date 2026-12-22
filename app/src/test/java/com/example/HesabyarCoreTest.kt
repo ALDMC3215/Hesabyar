@@ -6,8 +6,10 @@ import com.example.util.BackupExporter
 import com.example.util.CalculatorEngine
 import com.example.util.CurrencyUtils
 import com.example.util.JalaliCalendar
+import com.example.util.JalaliDate
 import com.example.util.SmsParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -29,6 +31,34 @@ class HesabyarCoreTest {
   }
 
   @Test
+  fun jalaliLeapYearsAndWeekdayGridAlignmentAreAccurate() {
+    // 1403 is a Jalali leap year (Esfand has 30 days); 1404 and 1405 are common years (Esfand = 29)
+    assertTrue(JalaliCalendar.isLeapJalaliYear(1403))
+    assertEquals(30, JalaliCalendar.daysInMonth(1403, 12))
+    assertFalse(JalaliCalendar.isLeapJalaliYear(1404))
+    assertEquals(29, JalaliCalendar.daysInMonth(1404, 12))
+    assertFalse(JalaliCalendar.isLeapJalaliYear(1405))
+    assertEquals(29, JalaliCalendar.daysInMonth(1405, 12))
+    assertEquals(31, JalaliCalendar.daysInMonth(1405, 1))
+    assertEquals(30, JalaliCalendar.daysInMonth(1405, 7))
+
+    // 1 Farvardin 1405 = March 21, 2026 = Saturday => index 0 ("ش")
+    assertEquals(0, JalaliCalendar.firstDayOfWeekIndex(1405, 1))
+    // 1 Azar 1405 = Nov 22, 2026 = Sunday => index 1 ("ی")
+    assertEquals(1, JalaliCalendar.firstDayOfWeekIndex(1405, 9))
+
+    val grid = JalaliCalendar.buildMonthGrid(1405, 9)
+    assertTrue(grid.all { it.size == 7 })
+    assertNull(grid.first()[0])
+    assertEquals(1, grid.first()[1])
+    val nonNullDays = grid.flatten().filterNotNull()
+    assertEquals((1..30).toList(), nonNullDays)
+
+    assertTrue(JalaliCalendar.isAfter(JalaliDate(1405, 9, 15), JalaliDate(1405, 9, 14)))
+    assertFalse(JalaliCalendar.isAfter(JalaliDate(1405, 9, 14), JalaliDate(1405, 9, 14)))
+  }
+
+  @Test
   fun currencyFormattingUsesPersianDigitsAndCompactT() {
     assertEquals("۱,۹۰۵,۰۰۰ ت", CurrencyUtils.formatToman(1_905_000L))
     assertEquals("\u200E+۶۴۰,۰۰۰ ت", CurrencyUtils.formatSignedToman(640_000L, isIncome = true, showUnit = true))
@@ -37,8 +67,17 @@ class HesabyarCoreTest {
   }
 
   @Test
-  fun calculatorPrecedenceAndSafety() {
-    assertEquals(14.0, CalculatorEngine.evaluate("2+3×4").value!!, 0.001)
+  fun calculatorPrecedencePersianDigitsAndAsciiRoundtrip() {
+    val expr = CalculatorEngine.evaluate("۲+۳×۴")
+    assertEquals(14.0, expr.value!!, 0.001)
+    assertEquals("14", expr.asciiDisplayText)
+    assertEquals("۱۴", expr.displayText)
+
+    val dec = CalculatorEngine.evaluate("5÷2")
+    assertEquals(2.5, dec.value!!, 0.001)
+    assertEquals("2.5", dec.asciiDisplayText)
+    assertEquals("۲.۵", dec.displayText)
+
     assertEquals(150000L, CalculatorEngine.evaluateToPositiveToman("300000÷2"))
     assertTrue(CalculatorEngine.evaluate("500÷0").isError)
     assertEquals("خطا", CalculatorEngine.evaluate("500÷0").displayText)
